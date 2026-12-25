@@ -14,15 +14,16 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor: auto-logout on 401
+// Response interceptor: clear stale credentials on 401
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
       sessionStorage.removeItem('case_connect_token');
       sessionStorage.removeItem('case_connect_user');
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      if (window.location.pathname !== '/login' && window.location.pathname !== '/') {
+        window.history.pushState(null, '', '/login');
+        window.dispatchEvent(new PopStateEvent('popstate'));
       }
     }
     return Promise.reject(error);
@@ -130,26 +131,53 @@ export const dynamicAnalysisApi = {
 };
 
 // 2. Cases API
+function readSessionCases(search = '', priority = 'all') {
+  const cached = [];
+  const q = (search || '').trim().toLowerCase();
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const key = sessionStorage.key(i);
+    if (key && key.startsWith('case_connect_case_')) {
+      try {
+        const data = JSON.parse(sessionStorage.getItem(key));
+        if (data && (data.case_id || data.id)) {
+          const cid = data.id || data.case_id;
+          const title = (data.title || data.case_title || '').toLowerCase();
+          const p = (data.priority || 'medium').toLowerCase();
+          const matchesQuery = !q || title.includes(q) || String(cid).toLowerCase().includes(q);
+          const matchesPriority = !priority || priority === 'all' || p === priority.toLowerCase();
+          if (matchesQuery && matchesPriority) {
+            cached.push({ ...data, id: cid, title: data.title || data.case_title });
+          }
+        }
+      } catch {}
+    }
+  }
+  return cached;
+}
+
 export const casesApi = {
   list: async (search, priority) => {
+    const localCached = readSessionCases(search, priority);
     try {
       const params = {};
       if (search) params.search = search;
       if (priority && priority !== 'all') params.priority = priority;
       const res = await api.get('/cases', { params });
-      return res.data;
-    } catch {
-      const cached = [];
-      for (let i = 0; i < sessionStorage.length; i++) {
-        const key = sessionStorage.key(i);
-        if (key && key.startsWith('case_connect_case_')) {
-          try {
-            const data = JSON.parse(sessionStorage.getItem(key));
-            if (data && (data.case_id || data.id)) cached.push(data);
-          } catch {}
+      const remoteList = Array.isArray(res.data?.cases)
+        ? res.data.cases
+        : Array.isArray(res.data)
+        ? res.data
+        : [];
+      const seen = new Set(remoteList.map((c) => c.id || c.case_id));
+      const merged = [...remoteList];
+      localCached.forEach((lc) => {
+        if (!seen.has(lc.id)) {
+          merged.push(lc);
         }
-      }
-      return { cases: cached };
+      });
+      return { cases: merged };
+    } catch {
+      return { cases: localCached };
     }
   },
   get: async (caseId) => {

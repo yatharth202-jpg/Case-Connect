@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { auditApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -56,12 +57,12 @@ export default function AuditLog() {
           <p className="text-xs text-slate-400 mb-4">
             The Cryptographic Audit Trail is strictly reserved for administrative compliance officers.
           </p>
-          <a
-            href="/cases"
-            className="inline-block px-3 py-1.5 bg-[#1e293b] text-white text-xs rounded hover:bg-[#334155]"
+          <Link
+            to="/cases"
+            className="inline-block px-3 py-1.5 bg-primary text-on-primary text-xs rounded hover:bg-saffron hover:text-on-saffron transition-colors"
           >
             Back to Cases
-          </a>
+          </Link>
         </div>
       </div>
     );

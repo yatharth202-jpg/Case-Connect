@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { FileSpreadsheet } from 'lucide-react';
 import { casesApi, evidenceApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -247,12 +248,12 @@ export default function CaseDetail({ caseId }) {
         <div className="p-6 bg-[#0b1120] border border-rose-900 rounded-lg">
           <div className="text-rose-400 font-bold text-sm mb-2">Access Notification</div>
           <p className="text-xs text-slate-300 mb-4">{error}</p>
-          <a
-            href="/cases"
+          <Link
+            to="/cases"
             className="inline-block px-4 py-2 bg-[#1e293b] hover:bg-[#334155] text-white text-xs font-medium rounded transition-colors"
           >
             Return to Cases Repository
-          </a>
+          </Link>
         </div>
       </div>
     );

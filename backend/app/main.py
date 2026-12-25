@@ -2,6 +2,8 @@ import sys
 from pathlib import Path
 from fastapi import FastAPI, Depends, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -23,10 +25,43 @@ app = FastAPI(
     redoc_url=None
 )
 
-# Mandatory HTTP Security Headers Middleware
+frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+
+
+# Mandatory HTTP Security Headers & Browser SPA Fallback Middleware
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
-    response: Response = await call_next(request)
+    path = request.url.path or "/"
+    accept = request.headers.get("accept", "")
+    is_browser = "text/html" in accept or request.headers.get("sec-fetch-dest") == "document"
+    is_api_or_static = (
+        path == "/api"
+        or path.startswith("/api/")
+        or path.startswith("/assets/")
+        or path.startswith("/docs")
+        or path.startswith("/openapi.json")
+        or path.startswith("/health")
+    )
+    if (
+        request.method in ("GET", "HEAD")
+        and is_browser
+        and not is_api_or_static
+        and "authorization" not in request.headers
+        and frontend_dist.exists()
+        and (frontend_dist / "index.html").exists()
+    ):
+        rel = path.lstrip("/")
+        if rel:
+            target = (frontend_dist / rel).resolve()
+            if str(target).startswith(str(frontend_dist.resolve())) and target.exists() and target.is_file():
+                response = FileResponse(str(target))
+            else:
+                response = FileResponse(str(frontend_dist / "index.html"))
+        else:
+            response = FileResponse(str(frontend_dist / "index.html"))
+    else:
+        response = await call_next(request)
+
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-XSS-Protection"] = "1; mode=block"
@@ -81,11 +116,6 @@ def on_startup_lifecycle():
             db.close()
     except Exception as e:
         print(f"[STARTUP WARNING] DB init/seed exception: {e}")
-
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-
-frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 @app.get("/")
 def read_root(request: Request):
